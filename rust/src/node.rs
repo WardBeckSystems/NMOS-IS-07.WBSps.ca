@@ -148,7 +148,8 @@ fn sender(t: &Tally, mqtt: bool) -> Value {
         "id": id, "version": version(t.born.max(if mqtt { crate::mqtt::since() } else { 0.0 })), "label": t.label, "description": desc(t),
         "tags": {}, "flow_id": fl, "device_id": device_id(), "manifest_href": null,
         "transport": if mqtt { "urn:x-nmos:transport:mqtt" } else { "urn:x-nmos:transport:websocket" },
-        "interface_bindings": bindings(), "subscription": {"receiver_id": null, "active": enabled(&id)},
+        "interface_bindings": bindings(),
+        "subscription": {"receiver_id": crate::conn::active(&id, if mqtt { crate::conn::Kind::Mqtt } else { crate::conn::Kind::Ws }, &t.ids().0)["receiver_id"], "active": enabled(&id)},
     })
 }
 
@@ -169,16 +170,17 @@ pub fn rest_url(src: &str) -> String {
     format!("{}/x-nmos/events/v1.0/sources/{src}/", base())
 }
 
-fn transport_params(t: &Tally, mqtt: bool) -> Value {
-    let (src, ..) = t.ids();
-    if mqtt {
-        let (h, p) = crate::mqtt::broker().unwrap_or_default();
-        json!([{"broker_protocol": "mqtt", "broker_host": h, "broker_port": p, "broker_authorization": false,
-                "broker_topic": crate::mqtt::topic(t), "connection_status_broker_topic": crate::mqtt::status_topic(),
-                "source_host": host().to_string(), "ext_is_07_source_id": src, "ext_is_07_rest_api_url": rest_url(&src)}])
-    } else {
-        json!([{"connection_uri": ws_uri(), "connection_authorization": false, "ext_is_07_source_id": src, "ext_is_07_rest_api_url": rest_url(&src)}])
+/// The IS-05 endpoint of a sender or receiver id: (kind, its source).
+pub fn endpoint_of(id: &str) -> Option<(crate::conn::Kind, String)> {
+    use crate::conn::Kind;
+    if id == receiver_id() {
+        return Some((Kind::Rx, String::new()));
     }
+    let mq = crate::mqtt::connected();
+    crate::all().iter().find_map(|t| {
+        let (s, _, w, m) = t.ids();
+        if w == id { Some((Kind::Ws, s)) } else if mq && m == id { Some((Kind::Mqtt, s)) } else { None }
+    })
 }
 
 /// An HTTP answer: (status, content type, body).
@@ -226,6 +228,8 @@ pub fn get(path: &str) -> Option<Answer> {
         "/x-nmos/node/v1.3/receivers" => ok(json!([receiver()])),
         "/x-nmos/connection" => list(&["v1.1"]),
         "/x-nmos/connection/v1.1" => list(&["single", "bulk"]),
+        "/x-nmos/connection/v1.1/bulk" => list(&["senders", "receivers"]),
+        "/x-nmos/connection/v1.1/bulk/senders" | "/x-nmos/connection/v1.1/bulk/receivers" => answer(405, json!({"code": 405, "error": "POST only", "debug": null})),
         "/x-nmos/connection/v1.1/single" => list(&["senders", "receivers"]),
         "/x-nmos/connection/v1.1/single/senders" => ok(json!(all.iter().flat_map(|t| senders_of(t, mq)).map(|s| format!("{s}/")).collect::<Vec<_>>())),
         "/x-nmos/connection/v1.1/single/receivers" => ok(json!([format!("{}/", receiver_id())])),
@@ -254,69 +258,67 @@ pub fn get(path: &str) -> Option<Answer> {
                     _ => None,
                 };
             }
-            if let Some(rest) = p.strip_prefix("/x-nmos/connection/v1.1/single/receivers/") {
-                let (id, what) = rest.split_once('/').unwrap_or((rest, ""));
-                if id != receiver_id() {
-                    return None;
-                }
-                return match what {
-                    "" => list(&["constraints", "staged", "active", "transporttype"]),
-                    "transporttype" => ok(json!("urn:x-nmos:transport:websocket")),
-                    "constraints" => ok(json!([{"connection_uri": {}, "connection_authorization": {}, "ext_is_07_source_id": {}, "ext_is_07_rest_api_url": {}}])),
-                    "staged" => ok(crate::rx::staged()),
-                    "active" => ok(crate::rx::active()),
-                    _ => None,
-                };
-            }
-            let rest = p.strip_prefix("/x-nmos/connection/v1.1/single/senders/")?;
+            let (kind_path, rest) = if let Some(r) = p.strip_prefix("/x-nmos/connection/v1.1/single/receivers/") {
+                ("receivers", r)
+            } else {
+                ("senders", p.strip_prefix("/x-nmos/connection/v1.1/single/senders/")?)
+            };
             let (id, what) = rest.split_once('/').unwrap_or((rest, ""));
-            let (t, m) = by("senders", id)?;
+            let (kind, src) = endpoint_of(id)?;
+            if (kind_path == "receivers") != (kind == crate::conn::Kind::Rx) {
+                return None;
+            }
+            let tt = match kind { crate::conn::Kind::Mqtt => "urn:x-nmos:transport:mqtt", _ => "urn:x-nmos:transport:websocket" };
             match what {
+                "" if kind == crate::conn::Kind::Rx => list(&["constraints", "staged", "active", "transporttype"]),
                 "" => list(&["constraints", "staged", "active", "transportfile", "transporttype"]),
-                "transporttype" => ok(json!(if m { "urn:x-nmos:transport:mqtt" } else { "urn:x-nmos:transport:websocket" })),
+                "transporttype" => ok(json!(tt)),
                 // no transport file for IS-07 senders
-                "transportfile" => Some((404, "application/json", json!({"code": 404, "error": "IS-07 senders have no transport file", "debug": null}).to_string())),
-                "constraints" => ok(if m {
-                    json!([{"broker_protocol": {}, "broker_host": {}, "broker_port": {}, "broker_authorization": {}, "broker_topic": {}, "connection_status_broker_topic": {}, "source_host": {}, "ext_is_07_source_id": {}, "ext_is_07_rest_api_url": {}}])
-                } else {
-                    json!([{"connection_uri": {}, "connection_authorization": {}, "ext_is_07_source_id": {}, "ext_is_07_rest_api_url": {}}])
-                }),
-                "staged" | "active" => ok(json!({
-                    "receiver_id": null, "master_enable": enabled(id),
-                    "activation": {"mode": null, "requested_time": null, "activation_time": if what == "active" { Value::from(version(t.born)) } else { Value::Null }},
-                    "transport_params": transport_params(&t, m),
-                })),
+                "transportfile" if kind != crate::conn::Kind::Rx => Some((404, "application/json", json!({"code": 404, "error": "IS-07 senders have no transport file", "debug": null}).to_string())),
+                "constraints" => ok(crate::conn::constraints(kind)),
+                "staged" => ok(crate::conn::staged(id, kind, &src)),
+                "active" => ok(crate::conn::active(id, kind, &src)),
                 _ => None,
             }
         }
     }
 }
 
-/// PATCH .../staged: a sender's master_enable, or TALLY IN's connection.
+fn answer(code: u16, v: Value) -> Option<Answer> {
+    Some((code, "application/json", v.to_string()))
+}
+
+/// PATCH .../staged (IS-05, conn.rs).
 pub fn patch(path: &str, body: &str) -> Option<Answer> {
     let p = path.split('?').next().unwrap_or("").trim_end_matches('/');
-    let d: Value = match serde_json::from_str(body) {
-        Ok(v @ Value::Object(_)) => v,
-        _ => return Some((400, "application/json", json!({"code": 400, "error": "a JSON object, please", "debug": null}).to_string())),
-    };
-    if let Some(rest) = p.strip_prefix("/x-nmos/connection/v1.1/single/receivers/") {
-        let id = rest.strip_suffix("/staged")?;
-        if id != receiver_id() {
-            return None;
-        }
-        return match crate::rx::patch(&d) {
-            Ok(v) => ok(v),
-            Err(e) => Some((400, "application/json", json!({"code": 400, "error": e, "debug": null}).to_string())),
-        };
-    }
-    let rest = p.strip_prefix("/x-nmos/connection/v1.1/single/senders/")?;
+    let rest = p.strip_prefix("/x-nmos/connection/v1.1/single/receivers/").or_else(|| p.strip_prefix("/x-nmos/connection/v1.1/single/senders/"))?;
     let id = rest.strip_suffix("/staged")?;
-    get(&format!("/x-nmos/connection/v1.1/single/senders/{id}/"))?;
-    if let Some(on) = d["master_enable"].as_bool() {
-        let mut dis = disabled().lock().unwrap();
-        if on { dis.remove(id); } else { dis.insert(id.to_string()); }
+    let (kind, src) = endpoint_of(id)?;
+    if p.contains("/receivers/") != (kind == crate::conn::Kind::Rx) {
+        return None;
     }
-    get(&format!("/x-nmos/connection/v1.1/single/senders/{id}/staged"))
+    let d: Value = match serde_json::from_str(body) {
+        Ok(v) => v,
+        Err(_) => return answer(400, json!({"code": 400, "error": "not JSON", "debug": null})),
+    };
+    let (code, v) = crate::conn::patch(id, kind, &src, &d);
+    answer(code, v)
+}
+
+/// POST bulk/senders or bulk/receivers (IS-05).
+pub fn post(path: &str, body: &str) -> Option<Answer> {
+    let p = path.split('?').next().unwrap_or("").trim_end_matches('/');
+    let rx = match p {
+        "/x-nmos/connection/v1.1/bulk/senders" => false,
+        "/x-nmos/connection/v1.1/bulk/receivers" => true,
+        _ => return None,
+    };
+    let d: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    let look = |id: &str| endpoint_of(id).filter(|(k, _)| (*k == crate::conn::Kind::Rx) == rx);
+    match crate::conn::bulk(&d, &look) {
+        Ok(v) => answer(200, v),
+        Err(e) => answer(400, json!({"code": 400, "error": e, "debug": null})),
+    }
 }
 
 // ---- the listener ----
@@ -405,11 +407,12 @@ fn connection(mut c: TcpStream) {
         let (status, ctype, text) = match method.as_str() {
             "OPTIONS" => (200, "text/plain", String::new()),
             "GET" | "HEAD" => get(&url).unwrap_or_else(|| err(404, "not found")),
-            "PATCH" => patch(&url, &body).unwrap_or_else(|| err(404, "not found")),
-            "POST" | "PUT" | "DELETE" => err(405, "method not allowed"),
+            "PATCH" => patch(&url, &body).unwrap_or_else(|| err(if get(&url).is_some() { 405 } else { 404 }, "not found")),
+            "POST" => post(&url, &body).unwrap_or_else(|| err(if get(&url).is_some() { 405 } else { 404 }, "method not allowed")),
+            "PUT" | "DELETE" => err(if get(&url).is_some() { 405 } else { 404 }, "method not allowed"),
             _ => err(400, "bad request"),
         };
-        let reason = match status { 200 => "OK", 400 => "Bad Request", 404 => "Not Found", 405 => "Method Not Allowed", _ => "" };
+        let reason = match status { 200 => "OK", 202 => "Accepted", 400 => "Bad Request", 404 => "Not Found", 405 => "Method Not Allowed", 423 => "Locked", _ => "" };
         let out = format!(
             "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, PUT, POST, PATCH, HEAD, OPTIONS, DELETE\r\nAccess-Control-Allow-Headers: Content-Type\r\n{}\r\n",
             text.len(),
@@ -695,10 +698,10 @@ mod tests {
     fn master_enable_off_and_on() {
         crate::set("test/node/EN", "EN", "TEST", json!(false), "xtm");
         let (_, _, snd, _) = ids_of("test/node/EN");
-        patch(&format!("/x-nmos/connection/v1.1/single/senders/{snd}/staged"), r#"{"master_enable": false}"#).unwrap();
+        patch(&format!("/x-nmos/connection/v1.1/single/senders/{snd}/staged"), r#"{"master_enable": false, "activation": {"mode": "activate_immediate"}}"#).unwrap();
         let src = ids_of("test/node/EN").0;
         assert!(!sender_on(&src, false));
-        patch(&format!("/x-nmos/connection/v1.1/single/senders/{snd}/staged"), r#"{"master_enable": true}"#).unwrap();
+        patch(&format!("/x-nmos/connection/v1.1/single/senders/{snd}/staged"), r#"{"master_enable": true, "activation": {"mode": "activate_immediate"}}"#).unwrap();
         assert!(sender_on(&src, false));
     }
 }

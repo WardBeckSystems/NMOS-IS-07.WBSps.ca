@@ -18,7 +18,7 @@ use tungstenite::{Error, Message};
 
 #[derive(Default, Clone)]
 struct Rx {
-    staged: Value,
+    /// what is active (the IS-05 receiver's active, conn.rs)
     active: Value,
     connected: bool,
     label: String,
@@ -32,27 +32,11 @@ struct Rx {
 
 fn rx() -> &'static Mutex<Rx> {
     static R: OnceLock<Mutex<Rx>> = OnceLock::new();
-    R.get_or_init(|| {
-        let empty = endpoint(None, false, &Value::Null);
-        Mutex::new(Rx { staged: empty.clone(), active: empty, ..Default::default() })
-    })
+    R.get_or_init(|| Mutex::new(Rx::default()))
 }
 
 /// the connection now; a new one makes the old thread stop
 static GEN: AtomicU64 = AtomicU64::new(0);
-
-fn endpoint(sender: Option<&str>, on: bool, tp: &Value) -> Value {
-    let tp = if tp.is_object() { tp.clone() } else { json!({"connection_uri": null, "connection_authorization": false, "ext_is_07_source_id": null, "ext_is_07_rest_api_url": null}) };
-    json!({"sender_id": sender, "master_enable": on, "activation": {"mode": null, "requested_time": null, "activation_time": null}, "transport_params": [tp]})
-}
-
-pub fn staged() -> Value {
-    rx().lock().unwrap().staged.clone()
-}
-
-pub fn active() -> Value {
-    rx().lock().unwrap().active.clone()
-}
 
 pub fn since() -> f64 {
     rx().lock().unwrap().since
@@ -61,61 +45,38 @@ pub fn since() -> f64 {
 pub fn status() -> Value {
     let r = rx().lock().unwrap();
     let tp = &r.active["transport_params"][0];
-    json!({"sender_id": r.active["sender_id"], "active": r.active["master_enable"], "connection_uri": tp["connection_uri"],
+    json!({"sender_id": r.active["sender_id"], "active": r.active["master_enable"].as_bool().unwrap_or(false), "connection_uri": tp["connection_uri"],
            "source_id": tp["ext_is_07_source_id"], "connected": r.connected, "label": r.label, "value": r.value,
            "event_type": r.event_type, "at": r.at, "error": r.error, "received": r.received})
 }
 
-/// IS-05 PATCH staged (or the face's pick): staged, and live at once with activate_immediate.
-pub fn patch(d: &Value) -> Result<Value, String> {
+/// TALLY IN's active changed (an IS-05 activation): connect to it, or let go.
+pub fn follow(active: &Value) {
     let mut r = rx().lock().unwrap();
-    let mut st = r.staged.clone();
-    if let Some(s) = d.get("sender_id") {
-        st["sender_id"] = s.clone();
+    r.active = active.clone();
+    r.since = wbs_common::now_f64();
+    let g = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    r.connected = false;
+    r.error = None;
+    r.value = Value::Null;
+    r.received = 0;
+    let tp = active["transport_params"][0].clone();
+    if active["master_enable"].as_bool().unwrap_or(false) && tp["connection_uri"].is_string() {
+        std::thread::Builder::new().name("is07-tally-in".into()).spawn(move || receive(g, tp)).ok();
     }
-    if let Some(on) = d.get("master_enable") {
-        st["master_enable"] = json!(on.as_bool().ok_or("master_enable: true or false")?);
-    }
-    if let Some(tp) = d["transport_params"].as_array().and_then(|a| a.first()).and_then(|t| t.as_object()) {
-        for (k, v) in tp {
-            if !["connection_uri", "connection_authorization", "ext_is_07_source_id", "ext_is_07_rest_api_url"].contains(&k.as_str()) {
-                return Err(format!("{k}: not a transport parameter of this receiver"));
-            }
-            st["transport_params"][0][k] = v.clone();
-        }
-    }
-    let mode = d["activation"]["mode"].as_str().unwrap_or("");
-    if mode.is_empty() || mode == "activate_immediate" {
-        let now = crate::tai(wbs_common::now_f64());
-        let mut act = st.clone();
-        act["activation"] = json!({"mode": if mode.is_empty() { Value::Null } else { json!(mode) }, "requested_time": null, "activation_time": if mode.is_empty() { Value::Null } else { json!(now) }});
-        if !mode.is_empty() {
-            st["activation"] = act["activation"].clone();
-            r.active = act.clone();
-            r.since = wbs_common::now_f64();
-            let g = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-            r.connected = false;
-            r.error = None;
-            r.value = Value::Null;
-            let tp = act["transport_params"][0].clone();
-            if act["master_enable"].as_bool().unwrap_or(false) {
-                std::thread::Builder::new().name("is07-tally-in".into()).spawn(move || receive(g, tp)).ok();
-            }
-        }
-    } else {
-        return Err(format!("activation mode {mode}: only activate_immediate"));
-    }
-    r.staged = st.clone();
-    Ok(st)
 }
 
-/// The face's pick: {sender_id, connection_uri, source_id, rest} (null: off).
+/// The face's pick: {sender_id, connection_uri, source_id, rest} (null: off), an immediate IS-05 activation.
 pub fn pick(d: &Value) -> Result<Value, String> {
-    if d.is_null() {
-        return patch(&json!({"sender_id": null, "master_enable": false, "activation": {"mode": "activate_immediate"}}));
-    }
-    patch(&json!({"sender_id": d["sender_id"], "master_enable": true, "activation": {"mode": "activate_immediate"},
-                  "transport_params": [{"connection_uri": d["connection_uri"], "ext_is_07_source_id": d["source_id"], "ext_is_07_rest_api_url": d["rest"]}]}))
+    let id = crate::node::receiver_id();
+    let body = if d.is_null() {
+        json!({"sender_id": null, "master_enable": false, "activation": {"mode": "activate_immediate"}})
+    } else {
+        json!({"sender_id": d["sender_id"], "master_enable": true, "activation": {"mode": "activate_immediate"},
+               "transport_params": [{"connection_uri": d["connection_uri"], "ext_is_07_source_id": d["source_id"], "ext_is_07_rest_api_url": d["rest"]}]})
+    };
+    let (code, v) = crate::conn::patch(&id, crate::conn::Kind::Rx, "", &body);
+    if code < 300 { Ok(v) } else { Err(v["error"].as_str().unwrap_or("refused").to_string()) }
 }
 
 fn note(g: u64, f: impl FnOnce(&mut Rx)) {
@@ -297,7 +258,7 @@ pub fn run_wild() {
                     "sender_id": id, "label": s["label"], "description": s["description"],
                     "transport": s["transport"].as_str().unwrap_or("").rsplit(':').next(),
                     "event_type": f.as_ref().map(|f| f["event_type"].clone()).unwrap_or(Value::Null),
-                    "connection_uri": tp["connection_uri"], "broker": tp["broker_host"], "topic": tp["broker_topic"],
+                    "connection_uri": tp["connection_uri"], "broker": tp["destination_host"], "topic": tp["broker_topic"],
                     "source_id": tp["ext_is_07_source_id"], "rest": rest,
                     "value": st.as_ref().map(|s| crate::value_of(&s["payload"])).unwrap_or(Value::Null),
                     "from": base,
@@ -313,16 +274,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn staged_without_activation_waits_and_immediate_goes_live() {
-        let tp = json!([{"connection_uri": "ws://127.0.0.1:1/x", "ext_is_07_source_id": "abc"}]);
-        patch(&json!({"sender_id": "s1", "master_enable": true, "transport_params": tp})).unwrap();
-        assert_eq!(staged()["sender_id"], "s1");
-        assert_ne!(active()["sender_id"], "s1");
-        patch(&json!({"activation": {"mode": "activate_immediate"}})).unwrap();
-        assert_eq!(active()["sender_id"], "s1");
-        assert_eq!(active()["transport_params"][0]["ext_is_07_source_id"], "abc");
-        assert!(patch(&json!({"transport_params": [{"bogus": 1}]})).is_err());
+    fn a_pick_is_an_is05_activation_and_null_lets_go() {
+        let s = "11111111-2222-5333-8444-555555555555";
+        pick(&json!({"sender_id": s, "connection_uri": "ws://127.0.0.1:1/x", "source_id": "abc", "rest": null})).unwrap();
+        assert_eq!(status()["sender_id"], s);
+        assert_eq!(status()["source_id"], "abc");
+        assert!(pick(&json!({"sender_id": "nope", "connection_uri": "ws://x/"})).is_err());
         pick(&Value::Null).unwrap();
-        assert_eq!(active()["master_enable"], false);
+        assert_eq!(status()["active"], false);
     }
 }

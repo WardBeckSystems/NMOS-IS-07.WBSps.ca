@@ -45,6 +45,11 @@ pub fn topic(t: &Tally) -> String {
     format!("x-nmos/events/1.0/{}/{}", t.ids().0, crate::event_type(&t.value))
 }
 
+/// The topic of a source by its id.
+pub fn topic_of(src: &str) -> String {
+    crate::find_source(src).map(|t| topic(&t)).unwrap_or_else(|| format!("x-nmos/events/1.0/{src}/boolean"))
+}
+
 pub fn status_topic() -> String {
     format!("x-nmos/events/1.0/{}/connection_status", crate::node::node_id())
 }

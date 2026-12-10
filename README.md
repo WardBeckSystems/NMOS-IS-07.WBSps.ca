@@ -15,13 +15,14 @@ Each tally is one IS-07 event source, flow and sender on this module's own NMOS 
 | :9013 (`WBS_IS07_PORT`) | |
 |---|---|
 | `/x-nmos/node/v1.3/` | IS-04: sources and flows `urn:x-nmos:format:data`, `application/json`, `event_type`; senders `urn:x-nmos:transport:websocket` (and `:mqtt` with a broker); receiver TALLY IN |
-| `/x-nmos/connection/v1.1/` | IS-05: staged / active (PATCH `master_enable` on a sender; TALLY IN's `connection_uri` + `ext_is_07_source_id`, `activate_immediate`) |
+X
 | `/x-nmos/events/v1.0/sources/{id}/type`, `/state` | IS-07 Events API |
 | `ws://…:9013/x-nmos/events/v1.0/ws` | IS-07 WebSocket: `subscription`, `state`, `health` (closed after 12 s without), `shutdown` |
 | MQTT | `WBS_IS07_MQTT=host:port` or `_nmos-mqtt._tcp`: state retained on `x-nmos/events/1.0/{source_id}/{event_type}`, `connection_status` with a Last Will |
 
 Registered with an NMOS registry when one is heard (`_nmos-register._tcp`), else advertised peer to peer
 (`_nmos-node._tcp`). WILD lists the IS-07 senders out there with their state; RX takes one into TALLY IN.
+AMWA nmos-testing (in a network namespace of its own, so no other node on the LAN answers its registry): IS-04-01 47 pass, IS-05-01 57 pass, IS-07-01 17 pass, none failing.
 Under `WBS_DRY_RUN` no node is served (`WBS_IS07_LIVE=1` serves it anyway).
 
 | The TAP's API (:8467) | |

@@ -22,6 +22,7 @@
 //!   GET  /api/is07[?since=rev]  {node, rev, tallies, events, wild, rx}   (?since: only the tallies changed after rev)
 //!   POST /api/is07              {lamps: {path: {label, group, value}}} | {rx: {connection_uri, source_id} | null}
 
+mod conn;
 mod mqtt;
 mod node;
 mod plugin;
