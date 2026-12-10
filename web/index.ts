@@ -1,7 +1,10 @@
 /*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
  * NMOS IS-07, a tab of its own in DISCOVERY (user, 2026-12-09: "this should be it's own repo and a tab under discovery
- * by itself"). M498 modules, like the rest of Discovery:
+ * by itself"). Its own modules, the IS-07 (user, 2026-12-09: "these modules are called IS-07", "their own Module with all
+ * the nmos IS-07 stuff needed", "not M498"): IS-07 top right, the view's name in green over its events, each event a
+ * line (its source, sender, type in its title), the transports at the foot (WS lit while a receiver subscribes, MQTT
+ * lit while the broker takes the states):
  *
  *   IS-07     the node: REG / P2P lit as it is on NMOS, WS lit while a receiver subscribes, MQTT lit while the broker
  *             takes the states; how many tallies, how many on
@@ -83,21 +86,24 @@ export class Is07View {
     const key = JSON.stringify([d ? [d.node, d.mqtt, d.subscribers, d.rev, d.wild, d.rx, d.events?.[0]?.at] : null, on.length]);
     if (d && key === this.key) return;
     this.key = key;
-    // a line of the M498's scribble card, its square key lit green while true (if it glows it goes)
+    // a line of the IS-07's scribble card, its square key lit green while true (if it glows it goes)
     const row = (lit: boolean, name: string, sub = '', extra = '', title = '') =>
       `<div class="dv-row is07-row${lit ? ' dv-live' : ''}"${title ? ` title="${esc(title)}"` : ''}><span class="dv-strip"><span class="dv-name">${esc(name)}</span>${sub ? `<span class="dv-sub">${sub}</span>` : ''}${extra}</span><span class="dv-sq" aria-hidden="true"></span></div>`;
+    const n0 = d?.node ?? {}, mq0 = d?.mqtt ?? {};
+    // the transports an IS-07 sends on, lit while they carry (if it glows it goes)
+    const tx = `<div class="is07-tx"><span class="is07-lamp${n0.live && d?.subscribers > 0 ? ' on' : ''}" title="${esc(`WebSocket ${n0.ws ?? ''}: ${d?.subscribers ?? 0} receiver(s)`)}">WS</span><span class="is07-lamp${mq0.connected ? ' on' : ''}" title="${esc(mq0.connected ? `MQTT ${mq0.broker}: ${mq0.published} published` : 'MQTT: no broker')}">MQTT</span></div>`;
     const mod = (label: string, rows: string[], empty = '', first = '', cards?: string[][]) => {
       const chunks: string[][] = cards ?? [];
       if (!cards) for (let i = 0; i < Math.max(1, rows.length); i += 16) chunks.push(rows.slice(i, i + 16));
-      return chunks.map((c, i) => `<div class="dv-m498 is07-m"${i ? '' : first}>
-        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M498</span></div><div class="wbs-mod-does">${esc(label)}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
-        <div class="dv-m498-body">${c.length ? c.join('') : `<div class="dv-empty">${esc(empty)}</div>`}</div>
+      return chunks.map((c, i) => `<div class="dv-m498 is07-m is07-mod"${i ? '' : first}>
+        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>IS-07</span></div><div class="wbs-mod-does">${esc(label)}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
+        <div class="dv-m498-body">${c.length ? c.join('') : `<div class="dv-empty">${esc(empty)}</div>`}</div>${cards ? tx : ''}
         <i class="dv-screw dv-screw-bottom"></i>
       </div>`).join('');
     };
     const tab = ' data-rack-break="page" data-rack-group="NMOS IS-07"';
     if (!d) {
-      this.el.innerHTML = mod('IS-07', [row(false, 'NO TAP', 'the tallies need the Audio Tap')], '', tab);
+      this.el.innerHTML = mod('NODE', [row(false, 'NO TAP', 'the tallies need the Audio Tap')], '', tab);
       this.key = 'none';
       return;
     }
@@ -137,7 +143,7 @@ export class Is07View {
       }
       for (const [i, t] of ts.entries()) {
         const [mod, ctl] = parts[i];
-        const line = row(true, ctl, shown(t.value), '', `${t.label} · ${t.path} · source ${t.source_id} · sender ${t.sender_id}`);
+        const line = row(true, ctl, shown(t.value), '', `${t.label} · ${t.path} · ${t.type} · source ${t.source_id} · sender ${t.sender_id}`);
         // a title never alone at a card's foot
         if (card.length >= 16 || (mod !== last && card.length >= 15)) { cards.push(card); card = []; }
         if (mod && (mod !== last || !card.length)) card.push(head(mod));
@@ -160,7 +166,7 @@ export class Is07View {
       row(isOn(rx.value), rx.label || (d.wild ?? []).find((w: any) => w.sender_id === rx.sender_id)?.label || 'SOURCE', shown(rx.value)),
       row(!!rx.connected, rx.connected ? 'CONNECTED' : 'WAITING', esc(rx.error ?? `${rx.received} heard`), `<button type="button" class="dv-x" data-is07-rx="" aria-label="Let go">×</button>`, rx.connection_uri),
     ] : [];
-    this.el.innerHTML = mod('IS-07', node, '', tab) + views + mod('PIPE', pipe, 'No change yet')
+    this.el.innerHTML = mod('NODE', node, '', tab) + views + mod('PIPE', pipe, 'No change yet')
       + mod('WILD', wild, 'No IS-07 senders heard') + mod('TALLY IN', tin, 'RX a WILD sender, or IS-05');
   }
 }

@@ -8,3 +8,6 @@
 .is07-m .is07-row .dv-key, .is07-m .is07-row .dv-x { cursor: pointer; padding: 0 3px; }
 /* the module's name once, green, over its controls (index.ts titled) */
 .is07-m .is07-head { padding: 3px 4px 1px; color: #22c55e; font: 800 0.62rem/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is07-mod .is07-tx { display: flex; gap: 6px; justify-content: center; margin: 4px 0 18px; }
+.is07-mod .is07-lamp { padding: 1px 6px; border: 1px solid #000; border-radius: 2px; background: #1d2a12; color: #4d6a2c; font: 800 0.55rem/1.3 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.06em; }
+.is07-mod .is07-lamp.on { background: radial-gradient(circle at 40% 35%, #e6ffb8, #8fe33a 55%, #4c8f13); color: #10240a; box-shadow: 0 0 6px #8fe33a; }
