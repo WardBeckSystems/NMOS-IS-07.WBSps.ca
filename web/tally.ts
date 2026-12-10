@@ -122,20 +122,23 @@ function check(el: Element): void {
   batch[s.path] = { label: s.label, group: s.group, value: v };
 }
 
+/** a POST out: the next waits for it (user, 2026-12-09, a HAR: fourteen at once held the page's connections to the TAP) */
+let sending = false;
+
 function flush(): void {
   timer = 0;
   dirty.forEach(check);
   dirty.clear();
-  const keys = Object.keys(batch);
-  if (!keys.length || !online) return;
-  const out = batch;
-  batch = {};
-  // a few hundred at a time
-  for (let i = 0; i < keys.length; i += 400) {
-    const lamps = Object.fromEntries(keys.slice(i, i + 400).map((k) => [k, out[k]]));
-    void fetch(`${DAEMON}/api/is07`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lamps }) })
-      .then((r) => r.json()).then(heard).catch(() => { online = false; });
-  }
+  if (!online || sending) return;
+  // a thousand at a time, one after another; the rest stays in the batch for the next
+  const keys = Object.keys(batch).slice(0, 1000);
+  if (!keys.length) return;
+  const lamps = Object.fromEntries(keys.map((k) => [k, batch[k]]));
+  keys.forEach((k) => delete batch[k]);
+  sending = true;
+  void fetch(`${DAEMON}/api/is07`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lamps }) })
+    .then((r) => r.json()).then(heard).catch(() => { online = false; })
+    .finally(() => { sending = false; if (Object.keys(batch).length) later(); });
 }
 
 /** a reply from the TAP: started again since we last heard? everything once more */

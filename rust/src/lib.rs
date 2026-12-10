@@ -218,8 +218,11 @@ pub fn set(path: &str, label: &str, group: &str, value: Value, from: &'static st
     let changed_value = s.tallies.get(path).map(|t| t.value != value).unwrap_or(true);
     let t = Tally { path: path.into(), label: label.into(), group: group.into(), value: value.clone(), at: if changed_value { now } else { s.tallies[path].at }, born, from, rev };
     if changed_value {
-        let msg: Out = (t.ids().0, Arc::new(t.state().to_string()));
-        s.outs.retain(|o| o.send(msg.clone()).is_ok());
+        // the message made only for someone listening (ids and JSON per change were most of a big POST's time)
+        if !s.outs.is_empty() {
+            let msg: Out = (t.ids().0, Arc::new(t.state().to_string()));
+            s.outs.retain(|o| o.send(msg.clone()).is_ok());
+        }
         s.events.push_front(Event { at: now, path: path.into(), label: label.into(), value });
         s.events.truncate(EVENTS_MAX);
     }
