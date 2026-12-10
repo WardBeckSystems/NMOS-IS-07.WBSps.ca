@@ -1,4 +1,4 @@
-// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (1@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! IS-05 Connection API v1.1 for the IS-07 node: every sender (WebSocket, MQTT) and TALLY IN.
 //!
 //! Each endpoint has `staged` and `active`. A PATCH to staged is checked against the stage schema (400), merged, and

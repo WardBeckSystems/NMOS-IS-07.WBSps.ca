@@ -1,4 +1,4 @@
-// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (1@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! The IS-07 MQTT transport (urn:x-nmos:transport:mqtt): a small MQTT 3.1.1 client (QoS 0) to the broker named by
 //! WBS_IS07_MQTT=host[:port] or heard on Bonjour (_nmos-mqtt._tcp). Every state is published RETAINED on
 //! x-nmos/events/1.0/{source_id}/{event_type}, so a late joiner has it at once; connection_status {active: true} on

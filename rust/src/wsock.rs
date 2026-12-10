@@ -1,4 +1,4 @@
-// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (1@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! The IS-07 WebSocket (urn:x-nmos:transport:websocket), the emitter side. A receiver connects to the senders'
 //! connection_uri and sends {"command": "subscription", "sources": [ids]}: it gets each source's state at once, then
 //! every change. {"command": "health", "timestamp": t} every 5 s is answered with a health message; with no health
