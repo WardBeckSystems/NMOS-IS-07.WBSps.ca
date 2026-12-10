@@ -17,6 +17,7 @@
  */
 
 import { shownEvery } from '../../src/modules/visible-loop';
+import { mountToolkit } from '../../NMOS-IS-04.WBSps.ca/web/toolkit';
 
 export { startTally } from './tally';
 
@@ -166,7 +167,11 @@ export class Is07View {
       row(isOn(rx.value), rx.label || (d.wild ?? []).find((w: any) => w.sender_id === rx.sender_id)?.label || 'SOURCE', shown(rx.value)),
       row(!!rx.connected, rx.connected ? 'CONNECTED' : 'WAITING', esc(rx.error ?? `${rx.received} heard`), `<button type="button" class="dv-x" data-is07-rx="" aria-label="Let go">×</button>`, rx.connection_uri),
     ] : [];
-    this.el.innerHTML = mod('NODE', node, '', tab) + views + mod('PIPE', pipe, 'No change yet')
+    // the NMOS TOOLKIT key under the node's lines (NMOS-IS-04.WBSps.ca/web/toolkit.ts; user, 2026-12-09: "a button an an
+    // IS-12 and IS-07 module"), mounted again with each drawing
+    this.el.innerHTML = mod('NODE', [...node, '<div class="is07-kit" data-nmos-kit></div>'], '', tab) + views + mod('PIPE', pipe, 'No change yet')
       + mod('WILD', wild, 'No IS-07 senders heard') + mod('TALLY IN', tin, 'RX a WILD sender, or IS-05');
+    const kit = this.el.querySelector<HTMLElement>('[data-nmos-kit]');
+    if (kit) mountToolkit(kit);
   }
 }
