@@ -250,7 +250,7 @@ pub fn get(path: &str) -> Option<Answer> {
                 return match what {
                     "" => list(&["state", "type"]),
                     "type" => ok(t.type_json()),
-                    "state" => ok(t.state()),
+                    "state" => ok(t.rest_state()),
                     _ => None,
                 };
             }
@@ -411,7 +411,7 @@ fn connection(mut c: TcpStream) {
         };
         let reason = match status { 200 => "OK", 400 => "Bad Request", 404 => "Not Found", 405 => "Method Not Allowed", _ => "" };
         let out = format!(
-            "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, PATCH, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\n{}\r\n",
+            "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, PUT, POST, PATCH, HEAD, OPTIONS, DELETE\r\nAccess-Control-Allow-Headers: Content-Type\r\n{}\r\n",
             text.len(),
             if close { "Connection: close\r\n" } else { "" }
         );

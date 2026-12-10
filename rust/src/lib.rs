@@ -107,13 +107,39 @@ impl Tally {
             "identity": {"source_id": src, "flow_id": flow},
             "event_type": event_type(&self.value),
             "timing": {"creation_timestamp": tai(wbs_common::now_f64()), "origin_timestamp": tai(self.at)},
-            "payload": {"value": self.value},
+            "payload": payload(&self.value),
             "message_type": "state",
         })
     }
+    /// The Events API's /state: the same without the flow (its identity is the source alone)
+    pub fn rest_state(&self) -> Value {
+        let mut m = self.state();
+        m["identity"].as_object_mut().map(|o| o.remove("flow_id"));
+        m
+    }
     /// The Events API's /type
     pub fn type_json(&self) -> Value {
-        json!({"type": event_type(&self.value)})
+        match event_type(&self.value) {
+            // a level, a fader, a count: any value, to a hundredth
+            "number" => json!({"type": "number", "min": {"value": -100_000_000, "scale": 100}, "max": {"value": 100_000_000, "scale": 100}, "step": {"value": 1, "scale": 100}}),
+            t => json!({"type": t}),
+        }
+    }
+}
+
+/// The state's payload: a number in hundredths ({value, scale: 100}, as its /type says), the rest as it is.
+pub fn payload(v: &Value) -> Value {
+    match v.as_f64() {
+        Some(n) if v.is_number() => json!({"value": (n * 100.0).round() as i64, "scale": 100}),
+        _ => json!({"value": v}),
+    }
+}
+
+/// A payload's value, its scale applied (a number {value, scale} is value / scale).
+pub fn value_of(p: &Value) -> Value {
+    match (p["value"].as_f64(), p["scale"].as_f64()) {
+        (Some(v), Some(sc)) if sc != 0.0 => json!(v / sc),
+        _ => p["value"].clone(),
     }
 }
 
@@ -303,6 +329,14 @@ mod tests {
         assert_eq!(m["payload"]["value"], true);
         assert_eq!(m["timing"]["origin_timestamp"], "38:500000000");
         assert_eq!(m["identity"]["source_id"].as_str().unwrap().len(), 36);
+    }
+
+    #[test]
+    fn numbers_go_in_hundredths() {
+        assert_eq!(payload(&json!(-12.5)), json!({"value": -1250, "scale": 100}));
+        assert_eq!(payload(&json!(true)), json!({"value": true}));
+        assert_eq!(payload(&json!("CAM 1")), json!({"value": "CAM 1"}));
+        assert_eq!(value_of(&payload(&json!(-12.5))), json!(-12.5));
     }
 
     #[test]

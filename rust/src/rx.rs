@@ -137,7 +137,7 @@ fn receive(g: u64, tp: Value) {
         let rest = rest.trim_end_matches('/');
         if let Ok(s) = get_json(&agent(), &format!("{rest}/state")).ok_or(()) {
             note(g, |r| {
-                r.value = s["payload"]["value"].clone();
+                r.value = crate::value_of(&s["payload"]);
                 r.event_type = s["event_type"].as_str().unwrap_or("").into();
                 r.at = wbs_common::now_f64();
             });
@@ -168,7 +168,7 @@ fn receive(g: u64, tp: Value) {
                             let Ok(m) = serde_json::from_str::<Value>(t.as_str()) else { continue };
                             match m["message_type"].as_str() {
                                 Some("state") if m["identity"]["source_id"] == src.as_str() => note(g, |r| {
-                                    r.value = m["payload"]["value"].clone();
+                                    r.value = crate::value_of(&m["payload"]);
                                     r.event_type = m["event_type"].as_str().unwrap_or("").into();
                                     r.at = wbs_common::now_f64();
                                     r.received += 1;
@@ -299,7 +299,7 @@ pub fn run_wild() {
                     "event_type": f.as_ref().map(|f| f["event_type"].clone()).unwrap_or(Value::Null),
                     "connection_uri": tp["connection_uri"], "broker": tp["broker_host"], "topic": tp["broker_topic"],
                     "source_id": tp["ext_is_07_source_id"], "rest": rest,
-                    "value": st.as_ref().map(|s| s["payload"]["value"].clone()).unwrap_or(Value::Null),
+                    "value": st.as_ref().map(|s| crate::value_of(&s["payload"])).unwrap_or(Value::Null),
                     "from": base,
                 }));
             }
