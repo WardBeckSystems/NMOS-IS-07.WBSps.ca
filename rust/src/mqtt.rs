@@ -179,7 +179,7 @@ fn session(host: &str, port: u16) -> Result<(), String> {
         match c.read(&mut sink) {
             Ok(0) => return Err("the broker closed".into()),
             Ok(_) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
             Err(e) => return Err(e.to_string()),
         }
     }
