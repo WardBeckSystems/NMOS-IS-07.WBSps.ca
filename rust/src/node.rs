@@ -583,6 +583,7 @@ fn registrar() {
                 continue;
             }
             let fresh = *t == "node" && sent.is_empty();
+            #[allow(clippy::result_large_err)] // ureq's own Error
             let post = || agent.post(&format!("{base}/resource")).set("Content-Type", "application/json").send_string(&json!({"type": t, "data": data}).to_string());
             let mut r = post();
             if fresh && matches!(&r, Ok(resp) if resp.status() == 200) {
