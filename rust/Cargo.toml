@@ -1,0 +1,22 @@
+[package]
+name = "wbs-is07"
+description = "NMOS IS-07: the console's lamps and keys as AMWA IS-07 tally events (WebSocket + MQTT), its own IS-04 node, and the IS-07 sources out there"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "wbs_is07"
+
+[dependencies]
+serde_json.workspace = true
+mdns-sd.workspace = true
+tiny_http.workspace = true
+tungstenite.workspace = true
+ureq.workspace = true
+wbs-common.workspace = true
+wbs-log.workspace = true
+wbs-net.workspace = true
+wbs-plugin.workspace = true
+wbs-sdp.workspace = true

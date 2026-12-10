@@ -1,0 +1,171 @@
+/*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
+/**
+ * Every lamp and latching key of the console as an IS-07 tally (user, 2026-12-09: "all channel on lights on light and
+ * truth selection switches to become IS-07 tally events. The mic is on yes. there is signal... yes").
+ *
+ * What counts, anywhere in a view (an element under a `…Stage`), never in Settings or the IS-07 face itself
+ * ([data-is07-skip]):
+ *   a LAMP   an element with a data-…-lamp / data-…-led attribute, or a class …lamp / …led / …led-dot: true while
+ *            it is lit (lit, lit-green, on, active, live, dv-on, dm-lit)
+ *   a KEY    a button[aria-pressed], or [role=switch|checkbox][aria-checked]: true while pressed / checked
+ *   a PICK   any other button the first time it lights (a selection switch: on, active, lit, selected): true while
+ *            it stays lit
+ *
+ * Each becomes one tally in the TAP (this repo's rust/, /api/is07) with a path from its view, its module and its own
+ * name ("faders/FADER 3/ON"), and the TAP sends every change as an IS-07 state message (WebSocket, MQTT). Only changes
+ * go: one MutationObserver, batched every 100 ms; everything once when the TAP comes.
+ */
+
+const DAEMON = 'http://localhost:8467';
+const LIT = ['lit', 'lit-green', 'on', 'active', 'live', 'dv-on', 'dm-lit', 'selected', 'is-on'];
+const LAMP_CLASS = /(^|[-_])(lamp|led|led-dot)$/;
+const LAMP_ATTR = /^data-[a-z0-9-]*-(lamp|led)$|^data-ir-lamp$/;
+const KEY_SEL = 'button[aria-pressed], [role="switch"][aria-checked], [role="checkbox"][aria-checked]';
+/** what may be a lamp or a key, for a new subtree */
+const CANDIDATES = `${KEY_SEL}, [data-ir-lamp], [class*="lamp"], [class*="led"], [data-tcr-lamp], [data-sk-lamp]`;
+const OUT = '#settingsStage, [data-is07-skip]';
+
+type Kind = 'lamp' | 'key' | 'pick';
+interface Seen { path: string; label: string; group: string; value: boolean }
+
+const seen = new WeakMap<Element, Seen>();
+/** the pick buttons met lit once (they stay tallies) */
+const picks = new WeakSet<Element>();
+const dirty = new Set<Element>();
+let batch: Record<string, { label: string; group: string; value: boolean }> = {};
+let online = false;
+let timer = 0;
+
+const classLit = (el: Element) => LIT.some((c) => el.classList.contains(c));
+
+function kind(el: Element): Kind | null {
+  if (el.matches(KEY_SEL)) return 'key';
+  if ([...el.classList].some((c) => LAMP_CLASS.test(c)) || el.getAttributeNames().some((n) => LAMP_ATTR.test(n))) return 'lamp';
+  if (el.tagName === 'BUTTON' && (picks.has(el) || classLit(el))) return 'pick';
+  return null;
+}
+
+function lit(el: Element, k: Kind): boolean {
+  if (k === 'key') return el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true';
+  return classLit(el);
+}
+
+const clean = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/** the view an element is on ("faders"), or null: not in a view */
+function stageOf(el: Element): string | null {
+  const s = el.closest('[id$="Stage"]');
+  return s ? s.id.replace(/Stage$/, '') : null;
+}
+
+/** its module: the nearest labelled module, and which one of that name */
+function moduleOf(el: Element, stage: Element): [string, Element] {
+  const m = el.closest('.wbs-mod, .dv-m498, section, [aria-label]:not(button):not([role="switch"])');
+  if (!m || !stage.contains(m) || m === stage) return ['', stage];
+  const top = m.querySelector(':scope > .wbs-mod-top span:last-child, :scope > .dv-m498-top span:last-child');
+  const name = clean(m.getAttribute('aria-label')) || clean(top?.textContent) || clean(m.className.split(' ')[0]);
+  const same = [...stage.querySelectorAll(m.tagName)].filter((x) => x.getAttribute('aria-label') === m.getAttribute('aria-label') && x.className === m.className);
+  const i = same.indexOf(m);
+  return [same.length > 1 ? `${name} ${i + 1}` : name, m];
+}
+
+const names = new WeakMap<Element, string>();
+/** its own name: its label, its lamp name, its words, its title */
+function nameOf(el: Element): string {
+  let n = names.get(el);
+  if (n === undefined) names.set(el, (n = nameRaw(el)));
+  return n;
+}
+function nameRaw(el: Element): string {
+  const attr = el.getAttributeNames().find((n) => LAMP_ATTR.test(n));
+  return (clean(el.getAttribute('aria-label')) || clean(attr ? `${el.getAttribute(attr) || attr.replace(/^data-|-(lamp|led)$/g, '')}` : '')
+    || clean(el.textContent) || clean(el.getAttribute('title')) || clean((el as HTMLElement).dataset?.key) || el.tagName.toLowerCase()).toUpperCase();
+}
+
+function describe(el: Element): Seen | null {
+  if (el.closest(OUT)) return null;
+  const stageId = stageOf(el);
+  if (!stageId) return null;
+  const stage = el.closest('[id$="Stage"]')!;
+  const [mod, root] = moduleOf(el, stage);
+  const name = nameOf(el);
+  // which one of that name in its module (two ON keys: ON, ON 2)
+  const twins = [...root.querySelectorAll(CANDIDATES)].filter((x) => x === el || nameOf(x) === name);
+  const n = twins.indexOf(el);
+  const nm = n > 0 ? `${name} ${n + 1}` : name;
+  const group = stageId.toUpperCase();
+  return { path: `${stageId}/${mod || '-'}/${nm}`, label: mod ? `${mod.toUpperCase()} · ${nm}` : `${group} · ${nm}`, group, value: false };
+}
+
+function check(el: Element): void {
+  const k = kind(el);
+  if (!k) return;
+  const v = lit(el, k);
+  if (k === 'pick' && v) picks.add(el);
+  let s = seen.get(el);
+  if (!s) {
+    const d = describe(el);
+    if (!d) return;
+    s = { ...d, value: !v };
+    seen.set(el, s);
+  }
+  if (s.value === v) return;
+  s.value = v;
+  batch[s.path] = { label: s.label, group: s.group, value: v };
+}
+
+function flush(): void {
+  timer = 0;
+  dirty.forEach(check);
+  dirty.clear();
+  const keys = Object.keys(batch);
+  if (!keys.length || !online) return;
+  const out = batch;
+  batch = {};
+  // a few hundred at a time
+  for (let i = 0; i < keys.length; i += 400) {
+    const lamps = Object.fromEntries(keys.slice(i, i + 400).map((k) => [k, out[k]]));
+    void fetch(`${DAEMON}/api/is07`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lamps }) })
+      .catch(() => { online = false; });
+  }
+}
+
+const later = () => { if (!timer) timer = window.setTimeout(flush, 100); };
+
+/** everything there is, once (the TAP just came) */
+function everything(): void {
+  document.querySelectorAll(CANDIDATES).forEach((el) => {
+    const s = seen.get(el);
+    if (s) batch[s.path] = { label: s.label, group: s.group, value: s.value };
+    else dirty.add(el);
+  });
+  // the pick buttons lit now
+  LIT.forEach((c) => document.querySelectorAll(`button.${c}`).forEach((el) => dirty.add(el)));
+  later();
+}
+
+/** Start reporting: lamps and keys as they change, everything when the TAP comes (looked for every 5 s). */
+export function startTally(): void {
+  new MutationObserver((recs) => {
+    for (const r of recs) {
+      if (r.type === 'attributes') dirty.add(r.target as Element);
+      else r.addedNodes.forEach((n) => {
+        if (!(n instanceof Element)) return;
+        if (n.matches(CANDIDATES)) dirty.add(n);
+        n.querySelectorAll(CANDIDATES).forEach((x) => dirty.add(x));
+      });
+    }
+    later();
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-checked'] });
+  const look = () => {
+    if (online) return;
+    // a POST: a GET would join the page's lazy flow and keep the TAP's SIG awake
+    void fetch(`${DAEMON}/api/is07`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => {
+      if (!r.ok) return;
+      online = true;
+      everything();
+    }).catch(() => {});
+  };
+  window.setTimeout(look, 1500);
+  window.setInterval(look, 5000);
+}
