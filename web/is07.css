@@ -1,11 +1,8 @@
-/* NMOS IS-07 (web/index.ts): Discovery's M498 modules, 16 rows each; a row = its LED (lit while true) and its name on
-   the dark panel, the rest in its title (less is more) */
-.is07-m .dv-m498-body { grid-template-rows: repeat(16, minmax(0, 1fr)); gap: 1px; }
-.is07-m .is07-row { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 0 2px; margin: 0; border: 0; border-radius: 0;
-  background: none; box-shadow: none; cursor: default; font: 700 0.56rem/1.1 monospace; color: #d6d3cc; }
-.is07-m .is07-row:nth-child(odd) { background: none; }
-.is07-m .is07-row .dv-led { flex: none; }
-.is07-m .is07-row .dv-name { flex: 1 1 auto; min-width: 0; }
-.is07-m .is07-row .dv-sub { grid-column: auto; flex: none; color: #8f8b82; font-weight: 500; max-width: 45%; }
-.is07-m .is07-row .dv-key, .is07-m .is07-row .dv-x { flex: none; cursor: pointer; }
-.is07-m .dv-empty { color: #8f8b82; }
+/* NMOS IS-07 (web/index.ts): Discovery's M498s, one line per tally on the scribble card, its square key lit green while
+   true; the rest in its title (less is more) */
+.is07-m { --dv-span: 1; }
+.is07-m .is07-row { cursor: default; }
+.is07-m .is07-row .dv-strip { grid-template-columns: minmax(0, 1fr) auto auto; padding: 0 4px; }
+.is07-m .is07-row .dv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is07-m .is07-row .dv-sub { grid-column: auto; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is07-m .is07-row .dv-key, .is07-m .is07-row .dv-x { cursor: pointer; padding: 0 3px; }

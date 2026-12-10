@@ -83,8 +83,9 @@ export class Is07View {
     const key = JSON.stringify([d ? [d.node, d.mqtt, d.subscribers, d.rev, d.wild, d.rx, d.events?.[0]?.at] : null, on.length]);
     if (d && key === this.key) return;
     this.key = key;
+    // a line of the M498's scribble card, its square key lit green while true (if it glows it goes)
     const row = (lit: boolean, name: string, sub = '', extra = '', title = '') =>
-      `<div class="dv-row is07-row${lit ? ' dv-live' : ''}"${title ? ` title="${esc(title)}"` : ''}><span class="dv-led"></span><span class="dv-name">${esc(name)}</span>${extra}${sub ? `<span class="dv-sub">${sub}</span>` : ''}</div>`;
+      `<div class="dv-row is07-row${lit ? ' dv-live' : ''}"${title ? ` title="${esc(title)}"` : ''}><span class="dv-strip"><span class="dv-name">${esc(name)}</span>${sub ? `<span class="dv-sub">${sub}</span>` : ''}${extra}</span><span class="dv-sq" aria-hidden="true"></span></div>`;
     const mod = (label: string, rows: string[], empty = '', first = '') => {
       const chunks: string[][] = [];
       for (let i = 0; i < Math.max(1, rows.length); i += 16) chunks.push(rows.slice(i, i + 16));
