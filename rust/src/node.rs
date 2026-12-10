@@ -149,7 +149,7 @@ fn sender(t: &Tally, mqtt: bool) -> Value {
         "tags": {}, "flow_id": fl, "device_id": device_id(), "manifest_href": null,
         "transport": if mqtt { "urn:x-nmos:transport:mqtt" } else { "urn:x-nmos:transport:websocket" },
         "interface_bindings": bindings(),
-        "subscription": {"receiver_id": crate::conn::active(&id, if mqtt { crate::conn::Kind::Mqtt } else { crate::conn::Kind::Ws }, &t.ids().0)["receiver_id"], "active": enabled(&id)},
+        "subscription": {"receiver_id": crate::conn::peek_active(&id).map(|a| a["receiver_id"].clone()).unwrap_or(Value::Null), "active": enabled(&id)},
     })
 }
 

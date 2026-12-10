@@ -172,6 +172,8 @@ pub struct State {
     pub resources_at: f64,
     /// last time the face asked (lazy: SIG and WILD only while someone is looking or listening)
     pub watched_at: f64,
+    /// source id → path (a lookup by id hashed every tally: thousands of senders × thousands of tallies)
+    pub by_source: std::collections::HashMap<String, String>,
 }
 
 const EVENTS_MAX: usize = 64;
@@ -211,6 +213,8 @@ pub fn set(path: &str, label: &str, group: &str, value: Value, from: &'static st
             return false;
         }
         s.resources_at = now;
+        let src = ids_of(path).0;
+        s.by_source.insert(src, path.into());
     }
     s.rev += 1;
     let rev = s.rev;
@@ -278,7 +282,8 @@ pub fn all() -> Vec<Tally> {
 }
 
 pub fn find_source(id: &str) -> Option<Tally> {
-    state().lock().unwrap().tallies.values().find(|t| t.ids().0 == id).cloned()
+    let s = state().lock().unwrap();
+    s.by_source.get(id).and_then(|p| s.tallies.get(p)).cloned()
 }
 
 pub fn resources_at() -> f64 {

@@ -116,6 +116,11 @@ pub fn staged(id: &str, kind: Kind, src: &str) -> Value {
     with(id, kind, src, |e| e.staged.clone())
 }
 
+/// What is active, if the endpoint was ever touched (the senders' list asks thousands: none made for it).
+pub fn peek_active(id: &str) -> Option<Value> {
+    table().lock().unwrap().get(id).map(|e| e.active.clone())
+}
+
 pub fn active(id: &str, kind: Kind, src: &str) -> Value {
     with(id, kind, src, |e| e.active.clone())
 }
