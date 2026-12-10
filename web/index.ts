@@ -86,9 +86,9 @@ export class Is07View {
     // a line of the M498's scribble card, its square key lit green while true (if it glows it goes)
     const row = (lit: boolean, name: string, sub = '', extra = '', title = '') =>
       `<div class="dv-row is07-row${lit ? ' dv-live' : ''}"${title ? ` title="${esc(title)}"` : ''}><span class="dv-strip"><span class="dv-name">${esc(name)}</span>${sub ? `<span class="dv-sub">${sub}</span>` : ''}${extra}</span><span class="dv-sq" aria-hidden="true"></span></div>`;
-    const mod = (label: string, rows: string[], empty = '', first = '') => {
-      const chunks: string[][] = [];
-      for (let i = 0; i < Math.max(1, rows.length); i += 16) chunks.push(rows.slice(i, i + 16));
+    const mod = (label: string, rows: string[], empty = '', first = '', cards?: string[][]) => {
+      const chunks: string[][] = cards ?? [];
+      if (!cards) for (let i = 0; i < Math.max(1, rows.length); i += 16) chunks.push(rows.slice(i, i + 16));
       return chunks.map((c, i) => `<div class="dv-m498 is07-m"${i ? '' : first}>
         <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M498</span></div><div class="wbs-mod-does">${esc(label)}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
         <div class="dv-m498-body">${c.length ? c.join('') : `<div class="dv-empty">${esc(empty)}</div>`}</div>
@@ -111,8 +111,43 @@ export class Is07View {
     // the views' tallies that are on now, a module per view
     const groups = new Map<string, Tally[]>();
     for (const t of on) groups.set(t.group || 'TAP', [...(groups.get(t.group || 'TAP') ?? []), t]);
-    const views = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([g, ts]) =>
-      mod(g, ts.sort((a, b) => a.label.localeCompare(b.label)).map((t) => row(true, t.label.replace(/^[^·]*· /, (m) => (ts.every((x) => x.label.startsWith(m)) ? '' : m)), shown(t.value), '', `${t.label} · ${t.path} · source ${t.source_id} · sender ${t.sender_id}`)))).join('');
+    // the module's name once, a green title over its controls, not on every line (user, 2026-12-09: "a Green Title of
+    // the module can replace a lot of the repeating text"): "M470R ASSIGNMENT CHAIR · MASTER 1" → title + MASTER 1;
+    // a module running onto the next card has its title again at the top
+    const head = (name: string) => `<div class="is07-head" title="${esc(name)}">${esc(name)}</div>`;
+    const titled = (ts: Tally[]): string[][] => {
+      const cards: string[][] = [];
+      let card: string[] = [], last = '';
+      const split = (l: string) => { const k = l.indexOf(' · '); return k > 0 ? [l.slice(0, k), l.slice(k + 3)] : ['', l]; };
+      let parts = ts.sort((a, b) => a.label.localeCompare(b.label)).map((t) => split(t.label));
+      // one control a module (the faders' CH ON): one title for them all, the words they share and that control
+      // ("M470F FADER · CH ON"), each line only what is its own (CHAIR, COFFEE …)
+      const mods = parts.map(([m]) => m);
+      const one = parts.length > 1 && mods.every((m) => m) && new Set(mods).size === mods.length;
+      let common = '';
+      if (one) {
+        const ws = mods.map((m) => m.split(' '));
+        let n = 0;
+        while (n < ws[0].length - 1 && ws.every((w) => w.length > n + 1 && w[n] === ws[0][n])) n++;
+        common = ws[0].slice(0, n).join(' ');
+        const same = parts.every(([, c]) => c === parts[0][1]);
+        if (common || same) {
+          parts = parts.map(([m, c]) => [common + (same ? ` · ${c}` : ''), (common ? m.slice(common.length + 1) : m) + (same ? '' : ` · ${c}`)]);
+        }
+      }
+      for (const [i, t] of ts.entries()) {
+        const [mod, ctl] = parts[i];
+        const line = row(true, ctl, shown(t.value), '', `${t.label} · ${t.path} · source ${t.source_id} · sender ${t.sender_id}`);
+        // a title never alone at a card's foot
+        if (card.length >= 16 || (mod !== last && card.length >= 15)) { cards.push(card); card = []; }
+        if (mod && (mod !== last || !card.length)) card.push(head(mod));
+        card.push(line);
+        last = mod;
+      }
+      cards.push(card);
+      return cards;
+    };
+    const views = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([g, ts]) => mod(g, [], '', '', titled(ts))).join('');
     const pipe = (d.events ?? []).slice(0, 8).map((e: any) =>
       row(isOn(e.value), e.label, `${new Date(e.at * 1000).toLocaleTimeString([], { hour12: false })} ${shown(e.value)}`, '', e.path));
     const wild = (d.wild ?? []).map((w: any) => {

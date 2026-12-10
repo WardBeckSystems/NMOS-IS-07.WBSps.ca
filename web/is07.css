@@ -6,3 +6,5 @@
 .is07-m .is07-row .dv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is07-m .is07-row .dv-sub { grid-column: auto; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is07-m .is07-row .dv-key, .is07-m .is07-row .dv-x { cursor: pointer; padding: 0 3px; }
+/* the module's name once, green, over its controls (index.ts titled) */
+.is07-m .is07-head { padding: 3px 4px 1px; color: #22c55e; font: 800 0.62rem/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
