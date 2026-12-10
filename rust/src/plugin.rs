@@ -32,6 +32,8 @@ impl Plugin for Is07 {
                 out["rx"] = crate::rx::pick(r).unwrap_or_else(|e| json!({"error": e}));
             }
             out["rev"] = json!(crate::state().lock().unwrap().rev);
+            // when this TAP started: a page that sees it change sends all its lamps again
+            out["boot"] = json!(crate::boot());
             Ok(json_reply(&out))
         })
     }

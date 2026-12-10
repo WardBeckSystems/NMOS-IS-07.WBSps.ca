@@ -34,6 +34,8 @@ const picks = new WeakSet<Element>();
 const dirty = new Set<Element>();
 let batch: Record<string, { label: string; group: string; value: boolean }> = {};
 let online = false;
+/** when the TAP we report to started: another start means it holds none of our tallies */
+let boot = 0;
 let timer = 0;
 
 const classLit = (el: Element) => LIT.some((c) => el.classList.contains(c));
@@ -132,8 +134,16 @@ function flush(): void {
   for (let i = 0; i < keys.length; i += 400) {
     const lamps = Object.fromEntries(keys.slice(i, i + 400).map((k) => [k, out[k]]));
     void fetch(`${DAEMON}/api/is07`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lamps }) })
-      .catch(() => { online = false; });
+      .then((r) => r.json()).then(heard).catch(() => { online = false; });
   }
+}
+
+/** a reply from the TAP: started again since we last heard? everything once more */
+function heard(d: { boot?: number }): void {
+  const b = d?.boot ?? 0;
+  const restarted = !!boot && b !== boot;
+  boot = b;
+  if (restarted) everything();
 }
 
 const later = () => { if (!timer) timer = window.setTimeout(flush, 100); };
@@ -164,14 +174,20 @@ export function startTally(): void {
     later();
   }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-checked'] });
   const look = () => {
-    if (online) return;
+    if (online) {
+      // still there, and still the same TAP? (a restart between two changes would leave it without our tallies)
+      void fetch(`${DAEMON}/api/is07`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then((r) => r.json()).then(heard).catch(() => { online = false; });
+      return;
+    }
     // a POST: a GET would join the page's lazy flow and keep the TAP's SIG awake
     void fetch(`${DAEMON}/api/is07`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => {
       if (!r.ok) return;
       online = true;
+      void r.json().then((d) => { boot = d?.boot ?? 0; }).catch(() => {});
       everything();
     }).catch(() => {});
   };
   window.setTimeout(look, 1500);
-  window.setInterval(look, 5000);
+  window.setInterval(look, 15000);
 }

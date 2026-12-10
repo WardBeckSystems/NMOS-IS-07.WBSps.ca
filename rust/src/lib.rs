@@ -183,6 +183,12 @@ pub fn state() -> &'static Mutex<State> {
     S.get_or_init(|| Mutex::new(State { resources_at: wbs_common::now_f64(), ..Default::default() }))
 }
 
+/// When this TAP started (UTC seconds).
+pub fn boot() -> f64 {
+    static B: OnceLock<f64> = OnceLock::new();
+    *B.get_or_init(wbs_common::now_f64)
+}
+
 /// Somebody hears the tallies: a WebSocket subscriber, the MQTT broker, or the face shown in the last 10 s.
 pub fn listened() -> bool {
     let s = state().lock().unwrap();
@@ -283,6 +289,7 @@ pub fn live() -> bool {
 
 /// The module's threads: the node (and its registrar), MQTT, SIG, WILD.
 pub fn start() {
+    boot();
     if !live() {
         wbs_log::info("IS-07", "dry run: no node (WBS_IS07_LIVE=1 serves it)");
         return;
