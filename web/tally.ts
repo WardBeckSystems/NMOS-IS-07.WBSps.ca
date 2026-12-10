@@ -63,7 +63,7 @@ function moduleOf(el: Element, stage: Element): [string, Element] {
   const m = el.closest('.wbs-mod, .dv-m498, section, [aria-label]:not(button):not([role="switch"])');
   if (!m || !stage.contains(m) || m === stage) return ['', stage];
   const top = m.querySelector(':scope > .wbs-mod-top span:last-child, :scope > .dv-m498-top span:last-child');
-  const name = clean(m.getAttribute('aria-label')) || clean(top?.textContent) || clean(m.className.split(' ')[0]);
+  const name = short(m.getAttribute('aria-label')) || clean(top?.textContent) || clean(m.className.split(' ')[0]);
   const same = [...stage.querySelectorAll(m.tagName)].filter((x) => x.getAttribute('aria-label') === m.getAttribute('aria-label') && x.className === m.className);
   const i = same.indexOf(m);
   return [same.length > 1 ? `${name} ${i + 1}` : name, m];
@@ -77,10 +77,16 @@ function nameOf(el: Element): string {
   return n;
 }
 function nameRaw(el: Element): string {
+  // short first (less is more): the words on the key, its lamp's name, then its label cut short
+  const words = clean(el.textContent);
+  if (words && words.length <= 14) return words.toUpperCase();
   const attr = el.getAttributeNames().find((n) => LAMP_ATTR.test(n));
-  return (clean(el.getAttribute('aria-label')) || clean(attr ? `${el.getAttribute(attr) || attr.replace(/^data-|-(lamp|led)$/g, '')}` : '')
-    || clean(el.textContent) || clean(el.getAttribute('title')) || clean((el as HTMLElement).dataset?.key) || el.tagName.toLowerCase()).toUpperCase();
+  if (attr) return clean(el.getAttribute(attr) || attr.replace(/^data-|-(lamp|led)$/g, '')).toUpperCase();
+  return (short(el.getAttribute('aria-label')) || short(el.getAttribute('title')) || words.slice(0, 14) || clean((el as HTMLElement).dataset?.key) || el.tagName.toLowerCase()).toUpperCase();
 }
+
+/** a label cut at its explanation (":", "(", " - ") and to 24 characters */
+const short = (t: string | null | undefined) => clean((t ?? '').split(/[:(]| - | — /)[0]).slice(0, 24).trim();
 
 function describe(el: Element): Seen | null {
   if (el.closest(OUT)) return null;

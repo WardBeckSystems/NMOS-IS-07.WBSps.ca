@@ -37,6 +37,9 @@ export class Is07View {
   build(): this {
     this.el.setAttribute('data-is07-skip', '');
     this.el.addEventListener('click', (e) => this.click(e));
+    // its first module at once (the rack makes the tab from it), then the TAP's answer; later only while it shows
+    this.draw();
+    void this.poll();
     shownEvery(this.el, POLL_MS, () => this.poll());
     return this;
   }
@@ -78,13 +81,13 @@ export class Is07View {
     const d = this.d;
     const on = [...this.tallies.values()].filter((t) => isOn(t.value));
     const key = JSON.stringify([d ? [d.node, d.mqtt, d.subscribers, d.rev, d.wild, d.rx, d.events?.[0]?.at] : null, on.length]);
-    if (key === this.key) return;
+    if (d && key === this.key) return;
     this.key = key;
     const row = (lit: boolean, name: string, sub = '', extra = '', title = '') =>
       `<div class="dv-row is07-row${lit ? ' dv-live' : ''}"${title ? ` title="${esc(title)}"` : ''}><span class="dv-led"></span><span class="dv-name">${esc(name)}</span>${extra}${sub ? `<span class="dv-sub">${sub}</span>` : ''}</div>`;
     const mod = (label: string, rows: string[], empty = '', first = '') => {
       const chunks: string[][] = [];
-      for (let i = 0; i < Math.max(1, rows.length); i += 8) chunks.push(rows.slice(i, i + 8));
+      for (let i = 0; i < Math.max(1, rows.length); i += 16) chunks.push(rows.slice(i, i + 16));
       return chunks.map((c, i) => `<div class="dv-m498 is07-m"${i ? '' : first}>
         <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M498</span></div><div class="wbs-mod-does">${esc(label)}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
         <div class="dv-m498-body">${c.length ? c.join('') : `<div class="dv-empty">${esc(empty)}</div>`}</div>
@@ -94,12 +97,13 @@ export class Is07View {
     const tab = ' data-rack-break="page" data-rack-group="NMOS IS-07"';
     if (!d) {
       this.el.innerHTML = mod('IS-07', [row(false, 'NO TAP', 'the tallies need the Audio Tap')], '', tab);
+      this.key = 'none';
       return;
     }
     const n = d.node ?? {}, mq = d.mqtt ?? {};
     const node = [
       row(!!n.mode, n.mode === 'registered' ? 'REG' : n.mode === 'peer-to-peer' ? 'P2P' : 'NODE', esc(n.mode === 'registered' ? n.registry : `:${n.port}`), '', `IS-04 node ${n.node_id} on ${n.url}`),
-      row(d.subscribers > 0, 'WS', `${d.subscribers} listening`, '', n.ws),
+      row(d.subscribers > 0, 'WS', `${d.subscribers} RX`, '', `${n.ws}: ${d.subscribers} receiver(s) subscribed`),
       row(!!mq.connected, 'MQTT', esc(mq.broker ?? 'no broker'), '', mq.error ?? (mq.connected ? `${mq.published} published` : 'WBS_IS07_MQTT=host:port or _nmos-mqtt._tcp')),
       row(on.length > 0, `${on.length} ON`, `of ${this.tallies.size} tallies`),
     ];
@@ -107,7 +111,7 @@ export class Is07View {
     const groups = new Map<string, Tally[]>();
     for (const t of on) groups.set(t.group || 'TAP', [...(groups.get(t.group || 'TAP') ?? []), t]);
     const views = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([g, ts]) =>
-      mod(g, ts.sort((a, b) => a.label.localeCompare(b.label)).map((t) => row(true, t.label, shown(t.value), '', `${t.path} · source ${t.source_id} · sender ${t.sender_id}`)))).join('');
+      mod(g, ts.sort((a, b) => a.label.localeCompare(b.label)).map((t) => row(true, t.label.replace(/^[^·]*· /, (m) => (ts.every((x) => x.label.startsWith(m)) ? '' : m)), shown(t.value), '', `${t.label} · ${t.path} · source ${t.source_id} · sender ${t.sender_id}`)))).join('');
     const pipe = (d.events ?? []).slice(0, 8).map((e: any) =>
       row(isOn(e.value), e.label, `${new Date(e.at * 1000).toLocaleTimeString([], { hour12: false })} ${shown(e.value)}`, '', e.path));
     const wild = (d.wild ?? []).map((w: any) => {

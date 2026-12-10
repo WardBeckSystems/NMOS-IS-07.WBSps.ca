@@ -13,6 +13,9 @@ use tungstenite::{Error, Message};
 
 const HEALTH_GONE: Duration = Duration::from_secs(12);
 
+/// WebSocket receivers connected now
+pub static CONNECTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Answer one command (None: nothing to send back). The sources asked for go into `subs`.
 pub fn command(text: &str, subs: &mut HashSet<String>) -> Vec<String> {
     let Ok(d) = serde_json::from_str::<Value>(text) else { return vec![] };
@@ -44,6 +47,7 @@ pub fn serve(c: TcpStream) {
     let _ = ws.get_ref().set_read_timeout(Some(Duration::from_millis(100)));
     wbs_log::info("IS-07", &format!("WebSocket receiver {peer} connected"));
     let changes = crate::listen();
+    CONNECTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut subs: HashSet<String> = HashSet::new();
     let mut health = Instant::now();
     'conn: loop {
@@ -75,6 +79,7 @@ pub fn serve(c: TcpStream) {
             break;
         }
     }
+    CONNECTED.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     wbs_log::info("IS-07", &format!("WebSocket receiver {peer} gone"));
 }
 

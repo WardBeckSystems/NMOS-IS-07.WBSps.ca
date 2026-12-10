@@ -149,7 +149,7 @@ pub struct State {
 
 const EVENTS_MAX: usize = 64;
 /// the most tallies one TAP keeps (a runaway page must not grow it without end)
-const TALLIES_MAX: usize = 4000;
+const TALLIES_MAX: usize = 12000;
 
 pub fn state() -> &'static Mutex<State> {
     static S: OnceLock<Mutex<State>> = OnceLock::new();
@@ -228,7 +228,7 @@ pub fn status(since: u64) -> Value {
         })
         .collect();
     let events: Vec<Value> = s.events.iter().map(|e| json!({"at": e.at, "path": e.path, "label": e.label, "value": e.value})).collect();
-    let (rev, count, subs) = (s.rev, s.tallies.len(), s.outs.len());
+    let (rev, count, subs) = (s.rev, s.tallies.len(), wsock::CONNECTED.load(std::sync::atomic::Ordering::Relaxed));
     drop(s);
     json!({
         "node": node::status(), "mqtt": mqtt::status(), "rev": rev, "count": count, "subscribers": subs,
