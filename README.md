@@ -9,6 +9,7 @@ NMOS IS-07: every channel-on lamp, lit lamp and selection key of the Ward-Beck c
 | a latching key (`aria-pressed`, a switch) | true while pressed |
 | a selection key (a button that lights when picked) | true while picked |
 | **SIG** on every MXL flow, from the TAP itself | true while any channel peaks over −50 dBFS (1 s hold) |
+| **every parameter** of the Tap's registry (`/api/params`, from the TAP itself, no page needed) | its value, typed: `faders/3/level` a `number` (/type: min, max, step in hundredths, unit `dB`), a bool `boolean`, an enum `string/enum/<name>` with its values, text `string` |
 
 Each tally is one IS-07 event source, flow and sender on this module's own NMOS node:
 

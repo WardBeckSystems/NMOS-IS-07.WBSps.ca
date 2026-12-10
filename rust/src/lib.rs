@@ -19,12 +19,17 @@
 //! (_nmos-node._tcp). The other way round: TALLY IN (an IS-04 receiver, IS-05 PATCH, or a pick on the face) subscribes to
 //! someone else's IS-07 source over WebSocket, and WILD lists every IS-07 sender heard on the network with its state.
 //!
+//! The Tap's parameter registry (wbs_plugin::params, /api/params) is published here too, with no page open: every
+//! parameter a tally of its own (from "tap"), at its clean path ("faders/3/level"), typed: a number as a number with
+//! its range and unit, an enum as string/enum with its values, a word as a string (params.rs).
+//!
 //!   GET  /api/is07[?since=rev]  {node, rev, tallies, events, wild, rx}   (?since: only the tallies changed after rev)
 //!   POST /api/is07              {lamps: {path: {label, group, value}}} | {rx: {connection_uri, source_id} | null}
 
 mod conn;
 mod mqtt;
 mod node;
+mod params;
 mod plugin;
 mod rx;
 mod sig;
@@ -94,6 +99,9 @@ pub struct Tally {
     pub from: &'static str,
     /// the revision that last changed it
     pub rev: u64,
+    /// its IS-07 event type and /type when the registry declares one (a number's range and unit, an enum's values);
+    /// None: from the value
+    pub typed: Option<Arc<(String, Value)>>,
 }
 
 impl Tally {
@@ -106,7 +114,7 @@ impl Tally {
         let (src, flow, ..) = self.ids();
         json!({
             "identity": {"source_id": src, "flow_id": flow},
-            "event_type": event_type(&self.value),
+            "event_type": self.event_type(),
             "timing": {"creation_timestamp": tai(wbs_common::now_f64()), "origin_timestamp": tai(self.at)},
             "payload": payload(&self.value),
             "message_type": "state",
@@ -119,7 +127,17 @@ impl Tally {
         m
     }
     /// The Events API's /type
+    /// Its IS-07 event type: the registry's, else from the value.
+    pub fn event_type(&self) -> String {
+        match &self.typed {
+            Some(t) => t.0.clone(),
+            None => event_type(&self.value).into(),
+        }
+    }
     pub fn type_json(&self) -> Value {
+        if let Some(t) = &self.typed {
+            return t.1.clone();
+        }
         match event_type(&self.value) {
             // a level, a fader, a count: any value, to a hundredth
             "number" => json!({"type": "number", "min": {"value": -100_000_000, "scale": 100}, "max": {"value": 100_000_000, "scale": 100}, "step": {"value": 1, "scale": 100}}),
@@ -174,11 +192,14 @@ pub struct State {
     pub watched_at: f64,
     /// source id → path (a lookup by id hashed every tally: thousands of senders × thousands of tallies)
     pub by_source: std::collections::HashMap<String, String>,
+    /// path → (event type, /type) for the registry's parameters
+    pub types: std::collections::HashMap<String, Arc<(String, Value)>>,
 }
 
 const EVENTS_MAX: usize = 64;
-/// the most tallies one TAP keeps (a runaway page must not grow it without end)
-const TALLIES_MAX: usize = 12000;
+/// the most tallies one TAP keeps (a runaway page must not grow it without end); the registry's parameters (about
+/// 3,600) and the face's lamps (about 6,000) both fit
+const TALLIES_MAX: usize = 16000;
 
 pub fn state() -> &'static Mutex<State> {
     static S: OnceLock<Mutex<State>> = OnceLock::new();
@@ -220,7 +241,8 @@ pub fn set(path: &str, label: &str, group: &str, value: Value, from: &'static st
     let rev = s.rev;
     let born = s.tallies.get(path).map(|t| t.born).unwrap_or(now);
     let changed_value = s.tallies.get(path).map(|t| t.value != value).unwrap_or(true);
-    let t = Tally { path: path.into(), label: label.into(), group: group.into(), value: value.clone(), at: if changed_value { now } else { s.tallies[path].at }, born, from, rev };
+    let typed = s.types.get(path).cloned();
+    let t = Tally { path: path.into(), label: label.into(), group: group.into(), value: value.clone(), at: if changed_value { now } else { s.tallies[path].at }, born, from, rev, typed };
     if changed_value {
         // the message made only for someone listening (ids and JSON per change were most of a big POST's time)
         if !s.outs.is_empty() {
@@ -232,6 +254,11 @@ pub fn set(path: &str, label: &str, group: &str, value: Value, from: &'static st
     }
     s.tallies.insert(path.into(), t);
     true
+}
+
+/// Give `path` an event type and /type of its own (before its first set).
+pub fn typed(path: &str, event_type: String, type_json: Value) {
+    state().lock().unwrap().types.insert(path.into(), Arc::new((event_type, type_json)));
 }
 
 /// Lamps from the face: {path: {label, group, value}}; the count changed.
@@ -263,7 +290,7 @@ pub fn status(since: u64) -> Value {
         .filter(|t| t.rev > since)
         .map(|t| {
             let (src, _, snd, _) = t.ids();
-            json!({"path": t.path, "label": t.label, "group": t.group, "value": t.value, "type": event_type(&t.value),
+            json!({"path": t.path, "label": t.label, "group": t.group, "value": t.value, "type": t.event_type(),
                    "from": t.from, "at": t.at, "rev": t.rev, "source_id": src, "sender_id": snd})
         })
         .collect();
@@ -298,6 +325,8 @@ pub fn live() -> bool {
 /// The module's threads: the node (and its registrar), MQTT, SIG, WILD.
 pub fn start() {
     boot();
+    // the parameter registry's tallies: kept even in a dry run (GET /api/is07 shows them)
+    std::thread::Builder::new().name("is07-params".into()).spawn(params::run).ok();
     if !live() {
         wbs_log::info("IS-07", "dry run: no node (WBS_IS07_LIVE=1 serves it)");
         return;
@@ -338,7 +367,7 @@ mod tests {
 
     #[test]
     fn state_message_is_is07() {
-        let t = Tally { path: "x".into(), label: "X".into(), group: "".into(), value: json!(true), at: 1.5, born: 1.0, from: "xtm", rev: 1 };
+        let t = Tally { path: "x".into(), label: "X".into(), group: "".into(), value: json!(true), at: 1.5, born: 1.0, from: "xtm", rev: 1, typed: None };
         let m = t.state();
         assert_eq!(m["message_type"], "state");
         assert_eq!(m["event_type"], "boolean");

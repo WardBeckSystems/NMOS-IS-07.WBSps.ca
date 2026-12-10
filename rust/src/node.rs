@@ -128,7 +128,7 @@ fn source(t: &Tally) -> Value {
     json!({
         "id": t.ids().0, "version": version(t.born), "label": t.label, "description": desc(t), "tags": {"urn:x-wbs:path": [t.path]},
         "caps": {}, "device_id": device_id(), "parents": [], "clock_name": null,
-        "format": "urn:x-nmos:format:data", "event_type": crate::event_type(&t.value),
+        "format": "urn:x-nmos:format:data", "event_type": t.event_type(),
     })
 }
 
@@ -137,7 +137,7 @@ fn flow(t: &Tally) -> Value {
     json!({
         "id": fl, "version": version(t.born), "label": t.label, "description": desc(t), "tags": {},
         "source_id": src, "device_id": device_id(), "parents": [],
-        "format": "urn:x-nmos:format:data", "media_type": "application/json", "event_type": crate::event_type(&t.value),
+        "format": "urn:x-nmos:format:data", "media_type": "application/json", "event_type": t.event_type(),
     })
 }
 

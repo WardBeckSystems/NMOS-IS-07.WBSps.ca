@@ -42,7 +42,7 @@ pub fn broker() -> Option<(String, u16)> {
 }
 
 pub fn topic(t: &Tally) -> String {
-    format!("x-nmos/events/1.0/{}/{}", t.ids().0, crate::event_type(&t.value))
+    format!("x-nmos/events/1.0/{}/{}", t.ids().0, t.event_type())
 }
 
 /// The topic of a source by its id.
