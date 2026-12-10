@@ -1,4 +1,4 @@
-// Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (1@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! The Tap's parameter registry (wbs_plugin::params) as IS-07 tallies, with no page open: every parameter with a
 //! value is one tally at its own path ("faders/3/level"), its label ("FADERS 3 · LEVEL"), its module the group
 //! ("FADERS"), typed as IS-07 says: boolean; number (its /type min, max, step in hundredths and its unit); an enum as

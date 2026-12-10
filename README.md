@@ -36,4 +36,4 @@ Under `WBS_DRY_RUN` no node is served (`WBS_IS07_LIVE=1` serves it anyway).
 | `rust/` | the Tap plugin (crate `wbs-is07`), mounted in the Ward-Beck Audio Tap as `modules/NMOS-IS-07.WBSps.ca` |
 | `web/` | `tally.ts` (every lamp and key reported) and the NMOS IS-07 tab of DISCOVERY (`index.ts`, `is07.css`), mounted in the XTM as `NMOS-IS-07.WBSps.ca/` |
 
-© 2016 Tony Kuzub. Ward-Beck Systems is a trademark. Usage and permissions: 1@like.audio
+© 2016 Tony Kuzub. Ward-Beck Systems is a trademark. Licensed under the Apache License 2.0; maintainer: 1@like.audio

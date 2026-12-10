@@ -1,4 +1,4 @@
-// Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (1@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! SIG: "there is signal... yes" from the TAP itself, the truth (the face's signal lamps sleep while off screen). Every
 //! MXL flow is one boolean tally "SIG · <flow>": true the moment any channel peaks over −50 dBFS, false after 1 s
 //! under it. Lazy: measured only while someone hears the tallies (a WebSocket subscriber, the MQTT broker, the face).
