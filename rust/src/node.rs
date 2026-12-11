@@ -545,6 +545,17 @@ fn registrar() {
             advertise(false);
             return;
         }
+        // quiet now (the install profile switched live): leave the registry, stop advertising, wait
+        if !crate::live() {
+            if let Some(url) = current.take() {
+                let _ = agent.delete(&format!("{url}/x-nmos/registration/v1.3/resource/nodes/{}", node_id())).call();
+                wbs_log::info("IS-07", &format!("node left {url}: the profile announces nothing"));
+            }
+            sent.clear();
+            *REGISTERED.lock().unwrap() = None;
+            advertise(false);
+            continue;
+        }
         if current.is_none() {
             let mut regs: Vec<Registry> = registries().lock().unwrap().values().cloned().collect();
             if !regs.is_empty() && regs.iter().all(|r| failed.contains_key(&r.url)) {

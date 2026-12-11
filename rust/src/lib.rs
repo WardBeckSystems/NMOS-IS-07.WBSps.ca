@@ -317,9 +317,10 @@ pub fn resources_at() -> f64 {
     state().lock().unwrap().resources_at
 }
 
-/// Serve the node unless a dry run (WBS_IS07_LIVE=1 serves anyway).
+/// Serve the node unless the install profile announces nothing (listen, local) or a dry run (WBS_IS07_LIVE=1 serves
+/// anyway). A live switch to quiet leaves the registry and stops advertising (node.rs registrar).
 pub fn live() -> bool {
-    !wbs_common::dry_run() || std::env::var("WBS_IS07_LIVE").map(|v| v == "1").unwrap_or(false)
+    wbs_common::profile::announce_with(Some("WBS_IS07_LIVE"))
 }
 
 /// The module's threads: the node (and its registrar), MQTT, SIG, WILD.
@@ -328,7 +329,11 @@ pub fn start() {
     // the parameter registry's tallies: kept even in a dry run (GET /api/is07 shows them)
     std::thread::Builder::new().name("is07-params".into()).spawn(params::run).ok();
     if !live() {
-        wbs_log::info("IS-07", "dry run: no node (WBS_IS07_LIVE=1 serves it)");
+        // listening stays on: the wild tallies of other nodes are still heard (not in a dry run, as before)
+        if wbs_common::profile::gates().receive && !wbs_common::dry_run() {
+            std::thread::Builder::new().name("is07-wild".into()).spawn(rx::run_wild).ok();
+        }
+        wbs_log::info("IS-07", &format!("{}: no node (WBS_IS07_LIVE=1 serves it)", wbs_common::profile::quiet_reason().unwrap_or_else(|| "quiet".into())));
         return;
     }
     node::serve();
