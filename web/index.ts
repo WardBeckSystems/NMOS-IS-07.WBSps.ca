@@ -43,7 +43,6 @@ export class Is07View {
     this.el.addEventListener('click', (e) => this.click(e));
     // its first module at once (the rack makes the tab from it), then the TAP's answer; later only while it shows
     this.draw();
-    void this.poll();
     shownEvery(this.el, POLL_MS, () => this.poll());
     return this;
   }
