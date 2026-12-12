@@ -13,6 +13,9 @@ impl Plugin for Is07 {
     fn name(&self) -> &'static str {
         "is07"
     }
+    fn devices(&self) -> Vec<wbs_plugin::Device> {
+        crate::devices()
+    }
     fn start(&self) {
         crate::start();
     }

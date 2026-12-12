@@ -303,6 +303,54 @@ pub fn status(since: u64) -> Value {
     })
 }
 
+/// IS-07's devices (GET /api/plugins): its NMOS node (:9013, IS-04 + IS-05 + IS-07 WebSocket, every tally a source
+/// of it), the TALLY IN receiver and the MQTT client. The tallies themselves are the node's sources (counted, not
+/// listed: thousands). Cheap: counters and flags under their locks (no address lookup, no browse).
+pub fn devices() -> Vec<wbs_plugin::Device> {
+    let (tallies, rev) = { let s = state().lock().unwrap(); (s.tallies.len(), s.rev) };
+    let (on_air, registry) = node::on_air();
+    let r = rx::status();
+    devices_of(tallies, rev, on_air, registry, &r, mqtt::broker().map(|(h, p)| format!("{h}:{p}")), mqtt::connected())
+}
+
+fn devices_of(tallies: usize, rev: u64, on_air: bool, registry: Option<String>, r: &Value, broker: Option<String>, mqtt_on: bool) -> Vec<wbs_plugin::Device> {
+    use wbs_plugin::Device;
+    let subs = wsock::CONNECTED.load(std::sync::atomic::Ordering::Relaxed);
+    vec![
+        Device {
+            id: "node".into(),
+            label: "IS-07 NODE".into(),
+            kind: "nmos-node".into(),
+            on: on_air,
+            writes: Vec::new(),
+            reads: Vec::new(),
+            endpoints: vec!["/api/is07#node".into()],
+            extra: json!({"port": node::port(), "apis": ["IS-04 v1.3", "IS-05 v1.1", "IS-07 v1.0"], "ws": node::WS_PATH,
+                          "sources": tallies, "rev": rev, "subscribers": subs, "registry": registry, "live": live()}),
+        },
+        Device {
+            id: "tally-in".into(),
+            label: "TALLY IN".into(),
+            kind: "nmos-receiver".into(),
+            on: r["active"].as_bool().unwrap_or(false),
+            writes: Vec::new(),
+            reads: r["source_id"].as_str().map(|s| vec![s.to_string()]).unwrap_or_default(),
+            endpoints: vec!["/api/is07#rx".into()],
+            extra: json!({"connection_uri": r["connection_uri"], "connected": r["connected"], "value": r["value"], "label": r["label"]}),
+        },
+        Device {
+            id: "mqtt".into(),
+            label: "IS-07 MQTT".into(),
+            kind: "mqtt-client".into(),
+            on: mqtt_on,
+            writes: Vec::new(),
+            reads: Vec::new(),
+            endpoints: Vec::new(),
+            extra: json!({"broker": broker}),
+        },
+    ]
+}
+
 /// Every tally, for the node.
 pub fn all() -> Vec<Tally> {
     state().lock().unwrap().tallies.values().cloned().collect()
@@ -360,6 +408,17 @@ pub fn shutdown() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devices_node_tally_in_and_mqtt() {
+        let r = json!({"active": true, "source_id": "src-1", "connection_uri": "ws://x/ws", "connected": true});
+        let d = devices_of(12, 40, true, None, &r, None, false);
+        assert_eq!(d.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["node", "tally-in", "mqtt"]);
+        assert!(d[0].on && d[1].on && !d[2].on);
+        assert_eq!((d[0].extra["sources"].as_u64(), d[0].extra["port"].as_u64()), (Some(12), Some(node::port() as u64)));
+        assert_eq!(d[1].reads, ["src-1"]);
+        assert_eq!(d[0].endpoints, ["/api/is07#node"]);
+    }
 
     #[test]
     fn a_change_is_one_event_and_a_repeat_none() {

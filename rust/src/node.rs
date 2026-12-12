@@ -448,6 +448,13 @@ fn registries() -> &'static Mutex<HashMap<String, Registry>> {
 static REGISTERED: Mutex<Option<String>> = Mutex::new(None);
 static ADVERTISED: Mutex<Option<String>> = Mutex::new(None);
 
+/// On NMOS now: registered with a registry or advertised peer to peer (no address lookup).
+pub fn on_air() -> (bool, Option<String>) {
+    let reg = REGISTERED.lock().ok().and_then(|r| r.clone());
+    let peer = ADVERTISED.lock().map(|m| m.is_some()).unwrap_or(false);
+    (reg.is_some() || peer, reg)
+}
+
 /// {port, ws, node_id, mode, registry}
 pub fn status() -> Value {
     let reg = REGISTERED.lock().ok().and_then(|r| r.clone());
