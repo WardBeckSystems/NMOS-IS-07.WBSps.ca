@@ -20,3 +20,6 @@ wbs-log.workspace = true
 wbs-net.workspace = true
 wbs-plugin.workspace = true
 wbs-sdp.workspace = true
+
+[build-dependencies]
+wbs-plugin-build.workspace = true

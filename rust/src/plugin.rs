@@ -9,11 +9,16 @@ use wbs_plugin::{json_reply, Plugin, RouteResult};
 struct Is07;
 
 impl Plugin for Is07 {
+    wbs_plugin::endpoints!();
     fn name(&self) -> &'static str {
         "is07"
     }
     fn start(&self) {
         crate::start();
+    }
+    /// The pages' lamps are a report, not a change: kept out of the host's log (a TALLY IN pick, "rx", is logged).
+    fn quiet_post(&self, path: &str, body: &str) -> bool {
+        path == "/api/is07" && !body.contains("\"rx\"")
     }
     fn get(&self, path: &str, query: &str) -> Option<RouteResult> {
         (path == "/api/is07").then(|| {
